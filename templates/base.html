@@ -83,17 +83,20 @@
 <body>
     <h1>Patient Assessment</h1>
     <nav>
-        {% if request.url.path == "/ui/login" %}
-            <a href="/ui/login">Login</a>
-        {% else %}
+        {% if current_user %}
             <button type="button" hx-post="/auth/logout" hx-swap="none">
                 Logout
             </button>
+
             <a href="/ui/patients/new">Add patient</a>
             <a href="/ui/patients">Patients</a>
-            {% if current_user is defined and current_user.is_admin %}
+
+            {% if current_user.is_admin %}
                 <a href="/ui/admin/users">Admin</a>
             {% endif %}
+        {% else %}
+            <a href="/ui/login">Login</a>
+            <a href="/ui/register">Register</a>
         {% endif %}
     </nav>
 

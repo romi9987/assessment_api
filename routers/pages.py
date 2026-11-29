@@ -28,6 +28,14 @@ templates = Jinja2Templates(
     context_processors=[auth_template_context]
     )
 
+@router.get("/register")
+def register_page(request: Request):
+    return templates.TemplateResponse(
+        request=request,
+        name="register.html",
+        context={}
+    )
+
 @router.get("/login")
 def login_page(request: Request):
     return templates.TemplateResponse(

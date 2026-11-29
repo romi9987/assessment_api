@@ -1,0 +1,84 @@
+{% extends "base.html" %}
+
+{% block content %}
+
+<h2>Register</h2>
+
+<form id="register-form" method="post">
+    <div>
+        <label for="email">Email:</label>
+        <input type="email" id="email" name="email" autocomplete="email" required>
+    </div>
+
+    <div>
+        <label for="password">Password:</label>
+        <input type="password" id="password" name="password" autocomplete="new-password" minlength="12" required>
+    </div>
+
+    <div>
+        <label for="confirm-password">Confirm password:</label>
+        <input type="password" id="confirm-password" name="confirm-password" autocomplete="new-password" minlength="12" required>
+    </div>
+
+    <button type="submit">Register</button>
+</form>
+
+<p id="register-message" role="status"></p>
+
+<script>
+    const form = document.getElementById("register-form");
+    const message = document.getElementById("register-message");
+
+    // addEventListener() executes our function whenever the user submits the form.
+    form.addEventListener("submit", async function (event) {
+        // event.preventDefault() prevents the browser's standard form submission. 
+        // We want to control the request ourselves using fetch().
+        event.preventDefault();
+
+        const email = document.getElementById("email").value;
+        const password = document.getElementById("password").value;
+        const confirmPassword = document.getElementById("confirm-password").value;
+
+        message.textContent = "";
+
+        if (password !== confirmPassword) {
+            message.textContent = "Passwords do not match.";
+            return;
+        }
+
+        try {
+            const response = await fetch("/auth/register", {
+                method: "POST",
+                headers: {
+                    "Content-Type": "application/json"
+                },
+                // JSON.stringify() converts a JavaScript object into a JSON string 
+                // that your FastAPI endpoint can receive and validate using UserCreate.
+                body: JSON.stringify({
+                    email: email,
+                    password: password
+                })
+            });
+
+            if (response.ok) {
+                message.textContent =
+                    "Your account has been created and is awaiting administrator approval.";
+
+                form.reset();
+                form.hidden = true;
+            } else {
+                const data = await response.json();
+
+                message.textContent =
+                    typeof data.detail === "string"
+                        ? data.detail
+                        : "Registration failed. Please check your inputs.";
+            }
+        } catch (error) {
+            message.textContent =
+                "Unable to connect to the server. Please try again.";
+        }
+    });
+</script>
+
+{% endblock %}
