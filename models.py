@@ -5,6 +5,7 @@ from sqlalchemy import Boolean, DateTime, ForeignKey, String
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from database import Base
+from enums import UserStatus
 
 
 class PatientDB(Base):
@@ -51,6 +52,24 @@ class UserDB(Base):
     id: Mapped[int] = mapped_column(primary_key=True)
     email: Mapped[str] = mapped_column(unique=True)
     hashed_password: Mapped[str] = mapped_column()
+    status: Mapped[UserStatus] = mapped_column(
+        sa.Enum(
+            UserStatus,
+            name="user_status",
+            values_callable=lambda enum_class: [
+                member.value for member in enum_class],
+            validate_strings=True
+        ),
+        # default=UserStatus.PENDING - SQLAlchemy supplies pending when no value is provided
+        # Without a default or a separate backfill step, 
+        # adding a NOT NULL column to a populated table would fail.
+        default=UserStatus.PENDING,
+        # server_default=UserStatus.PENDING.value 
+        # PostgreSQL supplies the value when an INSERT omits the column
+        server_default=UserStatus.PENDING.value,
+        # nullable=False - PostgreSQL rejects NULL values
+        nullable=False
+    )
     is_active: Mapped[bool] = mapped_column(
         Boolean,
         # default=False	SQLAlchemy supplies False when no value is provided
