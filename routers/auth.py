@@ -8,6 +8,7 @@ from sqlalchemy.orm import Session
 
 from database import get_session
 from dependencies import get_current_user, require_admin, verify_csrf_token
+from enums import UserStatus
 from models import SessionDB, UserDB
 from schemas import UserCreate, UserLogin, UserResponse
 from security import (
@@ -60,6 +61,7 @@ def register_user(
     user_db = UserDB(
         email = user.email,
         hashed_password = hash_password(user.password),
+        status = UserStatus.PENDING,
         is_active = False,
         is_admin = False
     )
@@ -82,7 +84,9 @@ def register_user(
         response_model=list[UserResponse]
         )
 def list_inactive_users(session: Annotated[Session, Depends(get_session)]):
-    statement = select(UserDB).where(UserDB.is_active.is_(False))
+    # we use == here rather than .is_(), because we're comparing enum values 
+    # rather than checking a boolean condition.
+    statement = select(UserDB).where(UserDB.status == UserStatus.PENDING)
     users = session.execute(statement).scalars().all()
     return users
 
@@ -100,11 +104,12 @@ def approve_user(user_id: int,
             status_code=status.HTTP_404_NOT_FOUND,
             detail=f"User of id {user_id} not found."
         )
-    if user.is_active:
+    if user.status != UserStatus.PENDING:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
-            detail=f"User of id {user_id} is already active."
+            detail="Only pending users can be approved."
         )
+    user.status = UserStatus.ACTIVE
     user.is_active = True
     session.commit()
 
@@ -130,7 +135,7 @@ def login_user(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Invalid email or password."
         )
-    if not user.is_active:
+    if user.status != UserStatus.ACTIVE:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Invalid email or password."

@@ -1,6 +1,8 @@
 from datetime import date
 
-from pydantic import BaseModel, EmailStr, Field, field_validator
+from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator
+
+from enums import UserStatus
 
 
 class PatientCreate(BaseModel):
@@ -76,8 +78,16 @@ class UserCreate(BaseModel):
     password: str = Field(min_length=12)
 
 class UserResponse(BaseModel):
+    # from_attributes=True allows Pydantic to construct response models 
+    # directly from SQLAlchemy objects, including when using model_validate().
+    # An example JSON response would be:
+    # {"id": 11, "email": "example@example.com", "status": "pending", "is_active": false}
+    # Notice that Pydantic serializes our enum into its string value.
+    model_config = ConfigDict(from_attributes=True)
+
     id: int
     email: EmailStr
+    status: UserStatus
     is_active: bool
 
 class UserLogin(BaseModel):

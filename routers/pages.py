@@ -10,6 +10,7 @@ from sqlalchemy.orm import Session
 
 from database import get_session
 from dependencies import get_current_user, require_admin, verify_csrf_token
+from enums import UserStatus
 from models import AssessmentDB, PatientDB, UserDB
 from schemas import AssessmentCreate, PatientCreate
 from utils import find_assessment, find_patient
@@ -50,7 +51,9 @@ def pending_users_page(
     request: Request,
     session: Annotated[Session, Depends(get_session)]
 ):
-    statement = select(UserDB).where(UserDB.is_active.is_(False))
+    # we use == here rather than .is_(), because we're comparing enum values 
+    # rather than checking a boolean condition.
+    statement = select(UserDB).where(UserDB.status == UserStatus.PENDING)
     users = session.scalars(statement).all()
     return templates.TemplateResponse(
             request=request,
@@ -67,9 +70,9 @@ def pending_users_table(
     request: Request,
     session: Annotated[Session, Depends(get_session)]
 ):
-    statement = select(UserDB).where(
-        UserDB.is_active.is_(False)
-    )
+    # we use == here rather than .is_(), because we're comparing enum values 
+    # rather than checking a boolean condition.
+    statement = select(UserDB).where(UserDB.status == UserStatus.PENDING)
 
     users = session.scalars(statement).all()
 

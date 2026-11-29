@@ -7,6 +7,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from database import get_session
+from enums import UserStatus
 from models import SessionDB, UserDB
 from security import generate_csrf_token, hash_session_token
 
@@ -45,7 +46,7 @@ def get_current_user(
             status_code=401,
             detail="User does not exist."
         )
-    if not user_db.is_active:
+    if user_db.status != UserStatus.ACTIVE:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Account is inactive."
