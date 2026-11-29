@@ -98,7 +98,12 @@ def list_inactive_users(session: Annotated[Session, Depends(get_session)]):
 def approve_user(user_id: int,
                  session: Annotated[Session, Depends(get_session)],
                  response: Response):
-    user = session.get(UserDB, user_id)
+    # with_for_update() locks the selected row against conflicting modifications until the transaction ends
+    # it resolves the potential concurrency issue
+    # This is an example of pessimistic locking. 
+    # We acquire a lock before modifying the data because we anticipate a potential conflict.
+    statement = select(UserDB).filter_by(id = user_id).with_for_update()
+    user = session.scalar(statement)
     if user is None:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
