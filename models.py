@@ -70,16 +70,6 @@ class UserDB(Base):
         # nullable=False - PostgreSQL rejects NULL values
         nullable=False
     )
-    is_active: Mapped[bool] = mapped_column(
-        Boolean,
-        # default=False	SQLAlchemy supplies False when no value is provided
-        # Without a default or a separate backfill step, adding a NOT NULL column to a populated table would fail.
-        default=False,
-        # server_default=sa.false()	PostgreSQL supplies False when an INSERT omits the column
-        server_default=sa.false(),
-        # nullable=False	PostgreSQL rejects NULL values
-        nullable=False
-    )
     is_admin: Mapped[bool] = mapped_column(Boolean, default=False, server_default=sa.false(), nullable=False)
     patients: Mapped[list["PatientDB"]] = relationship(back_populates="user")
     sessions: Mapped[list["SessionDB"]] = relationship(back_populates="user", passive_deletes=True)

@@ -62,7 +62,6 @@ def register_user(
         email = user.email,
         hashed_password = hash_password(user.password),
         status = UserStatus.PENDING,
-        is_active = False,
         is_admin = False
     )
     session.add(user_db)
@@ -115,7 +114,6 @@ def approve_user(user_id: int,
             detail="Only pending users can be approved."
         )
     user.status = UserStatus.ACTIVE
-    user.is_active = True
     session.commit()
 
     response.headers["HX-Trigger"] = "userApproved"
