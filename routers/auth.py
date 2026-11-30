@@ -18,6 +18,7 @@ from security import (
     hash_session_token,
     verify_password,
 )
+from utils import transition_user_status
 
 router = APIRouter(prefix="/auth", tags=["Authentication"])
 
@@ -97,28 +98,37 @@ def list_inactive_users(session: Annotated[Session, Depends(get_session)]):
 def approve_user(user_id: int,
                  session: Annotated[Session, Depends(get_session)],
                  response: Response):
-    # with_for_update() locks the selected row against conflicting modifications until the transaction ends
-    # it resolves the potential concurrency issue
-    # This is an example of pessimistic locking. 
-    # We acquire a lock before modifying the data because we anticipate a potential conflict.
-    statement = select(UserDB).filter_by(id = user_id).with_for_update()
-    user = session.scalar(statement)
-    if user is None:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail=f"User of id {user_id} not found."
-        )
-    if user.status != UserStatus.PENDING:
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail="Only pending users can be approved."
-        )
-    user.status = UserStatus.ACTIVE
+    transition_user_status(
+        user_id=user_id, 
+        session=session, 
+        expected_status=UserStatus.PENDING, 
+        new_status=UserStatus.ACTIVE
+    )
     session.commit()
 
-    response.headers["HX-Trigger"] = "userApproved"
+    response.headers["HX-Trigger"] = "userStatusChanged"
 
     return {"message": f"User of id {user_id} is active."}
+
+@router.patch("/admin/users/{user_id}/reject",
+              dependencies=[
+                Depends(require_admin),
+                Depends(verify_csrf_token)
+            ])
+def reject_user(user_id: int,
+                session: Annotated[Session, Depends(get_session)],
+                response: Response):
+    transition_user_status(
+        user_id=user_id, 
+        session=session, 
+        expected_status=UserStatus.PENDING, 
+        new_status=UserStatus.REJECTED
+    )
+    session.commit()
+
+    response.headers["HX-Trigger"] = "userStatusChanged"
+
+    return {"message": f"User of id {user_id} is rejected."}
 
 @router.post("/login")
 def login_user(
