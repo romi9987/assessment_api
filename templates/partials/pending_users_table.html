@@ -22,6 +22,13 @@
                 >
                     Approve
                 </button>
+
+                <button
+                    hx-patch="/auth/admin/users/{{ user.id }}/reject"
+                    hx-confirm="Are you sure you want to reject this registration?"
+                    hx-swap="none">
+                    Reject
+                </button>
             </td>
         </tr>
         {% endfor %}
