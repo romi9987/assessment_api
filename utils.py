@@ -1,8 +1,8 @@
-from fastapi import HTTPException
+from fastapi import HTTPException, status
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from models import AssessmentDB, PatientDB, UserDB
+from models import AssessmentDB, PatientDB, UserDB, UserStatus
 
 
 def find_patient(
@@ -16,7 +16,7 @@ def find_patient(
     patient = session.execute(statement).scalar_one_or_none()
     if patient is None:
         raise HTTPException(
-            status_code=404,
+            status_code=status.HTTP_404_NOT_FOUND,
             detail=f"Patient of id: {patient_id} not found."
         )
     return patient
@@ -35,7 +35,42 @@ def find_assessment(
     assessment = session.execute(statement).scalar_one_or_none()
     if assessment is None:
         raise HTTPException(
-            status_code=404,
+            status_code=status.HTTP_404_NOT_FOUND,
             detail=f"Assessment of id: {assessment_id} for patient of id {patient_id} not found."
         )
     return assessment
+
+def find_user_for_update(user_id: int, session: Session) -> UserDB:
+    """Retrieve a user and lock the row for modification."""
+    # with_for_update() locks the selected row against conflicting modifications until the transaction ends
+    # it resolves the potential concurrency issue
+    # This is an example of pessimistic locking. 
+    # We acquire a lock before modifying the data because we anticipate a potential conflict.
+    statement = select(UserDB).filter_by(id=user_id).with_for_update()
+    user = session.scalar(statement)
+    if user is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"User of id {user_id} not found."
+        )
+    return user
+
+def transition_user_status(
+        user_id: int, 
+        session: Session,
+        expected_status: UserStatus,
+        new_status: UserStatus,
+    ) -> UserDB:
+    """Validate and change a user's account status without committing."""
+    user = find_user_for_update(user_id, session)
+    if user.status != expected_status:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=(
+                f"Cannot change user status from {user.status.value} "
+                f"to {new_status.value}. "
+                f"Expected status: {expected_status.value}."
+            )
+        )
+    user.status = new_status
+    return user
