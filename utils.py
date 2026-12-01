@@ -4,6 +4,67 @@ from sqlalchemy.orm import Session
 
 from models import AssessmentDB, PatientDB, UserDB, UserStatus
 
+ALLOWED_STATUS_TRANSITIONS: dict[UserStatus, set[UserStatus]] = {
+    UserStatus.PENDING: {
+        UserStatus.ACTIVE,
+        UserStatus.REJECTED,
+    },
+    UserStatus.ACTIVE: {
+        UserStatus.SUSPENDED,
+    },
+    UserStatus.REJECTED: {
+        UserStatus.PENDING,
+    },
+    UserStatus.SUSPENDED: {
+        UserStatus.ACTIVE,
+    },
+}
+
+def find_user_for_update(user_id: int, session: Session) -> UserDB:
+    """Retrieve a user and lock the row for modification."""
+    # with_for_update() locks the selected row against conflicting modifications until the transaction ends
+    # it resolves the potential concurrency issue
+    # This is an example of pessimistic locking. 
+    # We acquire a lock before modifying the data because we anticipate a potential conflict.
+    statement = select(UserDB).filter_by(id=user_id).with_for_update()
+    user = session.scalar(statement)
+    if user is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"User of id {user_id} not found."
+        )
+    return user
+
+def transition_user_status(
+        user_id: int, 
+        session: Session,
+        expected_status: UserStatus,
+        new_status: UserStatus,
+    ) -> UserDB:
+    """Validate and change a user's account status without committing."""
+    user = find_user_for_update(user_id, session)
+    if user.status != expected_status:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=(
+                f"Cannot change user status from {user.status.value} "
+                f"to {new_status.value}. "
+                f"Expected status: {expected_status.value}."
+            )
+        )
+    allowed_statuses = ALLOWED_STATUS_TRANSITIONS[user.status]
+    if new_status not in allowed_statuses:
+        allowed_statuses_str = ", ".join(sorted(member.value for member in allowed_statuses))
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=(
+                f"Cannot change user status from {user.status.value} "
+                f"to {new_status.value}. "
+                f"Allowed statuses: {allowed_statuses_str}."
+            )
+        )
+    user.status = new_status
+    return user
 
 def find_patient(
         session: Session,
@@ -39,38 +100,3 @@ def find_assessment(
             detail=f"Assessment of id: {assessment_id} for patient of id {patient_id} not found."
         )
     return assessment
-
-def find_user_for_update(user_id: int, session: Session) -> UserDB:
-    """Retrieve a user and lock the row for modification."""
-    # with_for_update() locks the selected row against conflicting modifications until the transaction ends
-    # it resolves the potential concurrency issue
-    # This is an example of pessimistic locking. 
-    # We acquire a lock before modifying the data because we anticipate a potential conflict.
-    statement = select(UserDB).filter_by(id=user_id).with_for_update()
-    user = session.scalar(statement)
-    if user is None:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail=f"User of id {user_id} not found."
-        )
-    return user
-
-def transition_user_status(
-        user_id: int, 
-        session: Session,
-        expected_status: UserStatus,
-        new_status: UserStatus,
-    ) -> UserDB:
-    """Validate and change a user's account status without committing."""
-    user = find_user_for_update(user_id, session)
-    if user.status != expected_status:
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail=(
-                f"Cannot change user status from {user.status.value} "
-                f"to {new_status.value}. "
-                f"Expected status: {expected_status.value}."
-            )
-        )
-    user.status = new_status
-    return user
