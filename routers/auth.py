@@ -130,6 +130,26 @@ def reject_user(user_id: int,
 
     return {"message": f"User of id {user_id} is rejected."}
 
+@router.patch("/admin/users/{user_id}/reconsider",
+              dependencies=[
+                Depends(require_admin),
+                Depends(verify_csrf_token)
+            ])
+def reconsider_user(user_id: int,
+                    session: Annotated[Session, Depends(get_session)],
+                    response: Response):
+    transition_user_status(
+        user_id=user_id,
+        session=session,
+        expected_status=UserStatus.REJECTED,
+        new_status=UserStatus.PENDING
+    )
+    session.commit()
+    
+    response.headers["HX-Trigger"] = "userStatusChanged"
+    
+    return {"message": f"User of id {user_id} has been returned to pending status."}
+
 @router.post("/login")
 def login_user(
     credentials: UserLogin,
