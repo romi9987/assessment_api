@@ -1,4 +1,4 @@
-from typing import Annotated
+from typing import Annotated, Literal
 from urllib.parse import urlencode
 
 from fastapi import APIRouter, Depends, Form, Query, Request
@@ -13,7 +13,7 @@ from dependencies import get_current_user, require_admin, verify_csrf_token
 from enums import UserStatus
 from models import AssessmentDB, PatientDB, UserDB
 from schemas import AssessmentCreate, PatientCreate
-from utils import find_assessment, find_patient
+from utils import find_assessment, find_patient, get_users
 
 router = APIRouter(prefix="/ui", tags=["ui"])
 
@@ -47,18 +47,18 @@ def login_page(request: Request):
 
 @router.get("/admin/users",
             dependencies=[Depends(require_admin)])
-def pending_users_page(
+def users_page(
     request: Request,
-    session: Annotated[Session, Depends(get_session)]
+    session: Annotated[Session, Depends(get_session)],
+    account_status: UserStatus | Literal["all"] | None = None
 ):
-    # we use == here rather than .is_(), because we're comparing enum values 
-    # rather than checking a boolean condition.
-    statement = select(UserDB).where(UserDB.status == UserStatus.PENDING)
-    users = session.scalars(statement).all()
+    status_filter = None if account_status == "all" else account_status
+    users = get_users(session=session, account_status=status_filter)
     return templates.TemplateResponse(
             request=request,
-            name="pending_users.html",
-            context={"users": users}
+            name="users.html",
+            context={"users": users,
+                     "account_status": account_status}
         )
 
 # This returns only the table HTML
@@ -66,20 +66,18 @@ def pending_users_page(
     "/admin/users/table",
     dependencies=[Depends(require_admin)]
     )
-def pending_users_table(
+def users_table(
     request: Request,
-    session: Annotated[Session, Depends(get_session)]
+    session: Annotated[Session, Depends(get_session)],
+    account_status: UserStatus | Literal["all"] | None = None
 ):
-    # we use == here rather than .is_(), because we're comparing enum values 
-    # rather than checking a boolean condition.
-    statement = select(UserDB).where(UserDB.status == UserStatus.PENDING)
-
-    users = session.scalars(statement).all()
-
+    status_filter = None if account_status == "all" else account_status
+    users = get_users(session=session, account_status=status_filter)
     return templates.TemplateResponse(
         request=request,
-        name="partials/pending_users_table.html",
-        context={"users": users}
+        name="partials/users_table.html",
+        context={"users": users,
+                 "account_status": account_status}
     )
 
 @router.get("/patients")
