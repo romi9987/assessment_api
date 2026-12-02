@@ -66,6 +66,18 @@ def transition_user_status(
     user.status = new_status
     return user
 
+def get_users(session: Session, account_status: UserStatus | None = None) -> list[UserDB]:
+    """Retrieve users with optional account status filtering."""
+    statement = select(UserDB)
+    if account_status is not None:
+        # we use == here rather than .is_(), because we're comparing enum values 
+        # rather than checking a boolean condition.
+        # .is_() is primarily used for SQL identity comparisons, such as IS NULL or IS TRUE
+        statement = statement.where(UserDB.status == account_status)
+    statement = statement.order_by(UserDB.id)
+    users = session.scalars(statement).all()
+    return list(users)
+
 def find_patient(
         session: Session,
         patient_id: int,
