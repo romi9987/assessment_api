@@ -1,0 +1,45 @@
+{% extends "base.html" %}
+
+{% block content %}
+<h2>User Management</h2>
+
+<label for="account-status-filter">Account status:</label>
+<select id="account-status-filter" name="account_status">
+    <option value="all"
+        {% if account_status is none or account_status == "all" %}selected{% endif %}>
+        All users
+    </option>
+    <option value="pending"
+        {% if account_status == "pending" %}selected{% endif %}>
+        Pending
+    </option>
+    <option value="active"
+        {% if account_status == "active" %}selected{% endif %}>
+        Active
+    </option>
+    <option value="rejected"
+        {% if account_status == "rejected" %}selected{% endif %}>
+        Rejected
+    </option>
+    <option value="suspended"
+        {% if account_status == "suspended" %}selected{% endif %}>
+        Suspended
+    </option>
+</select>
+
+<!--hx-trigger attribute listens for a custom event called userStatusChanged-->
+<!--hx-trigger allows us to refresh the table in two situations:
+    - An account status has changed, for example after approval or rejection.
+    - The administrator has selected a different filter.-->
+<!--hx-include tells HTMX to include the value of another HTML element in its request.-->
+<div
+    id="users-container"
+    hx-get="/ui/admin/users/table"
+    hx-trigger="userStatusChanged from:body, change from:#account-status-filter"
+    hx-include="#account-status-filter"
+    hx-swap="innerHTML"
+>
+    {% include "partials/users_table.html" %}
+</div>
+
+{% endblock %}
