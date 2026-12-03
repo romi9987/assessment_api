@@ -13,11 +13,17 @@ ALLOWED_STATUS_TRANSITIONS: dict[UserStatus, set[UserStatus]] = {
 
 def find_user_for_update(user_id: int, session: Session) -> UserDB:
     """Retrieve a user and lock the row for modification."""
-    # with_for_update() locks the selected row against conflicting modifications until the transaction ends
-    # it resolves the potential concurrency issue
-    # This is an example of pessimistic locking. 
-    # We acquire a lock before modifying the data because we anticipate a potential conflict.
-    statement = select(UserDB).filter_by(id=user_id).with_for_update()
+    statement = (
+        select(UserDB)
+        .filter_by(id=user_id)
+
+        # with_for_update() locks the selected row against conflicting modifications until the transaction ends
+        # it resolves the potential concurrency issue
+        # This is an example of pessimistic locking. 
+        # We acquire a lock before modifying the data because we anticipate a potential conflict.
+        .with_for_update()
+        .execution_options(populate_existing=True)
+    )
     user = session.scalar(statement)
     if user is None:
         raise HTTPException(
