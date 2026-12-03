@@ -18,7 +18,7 @@ from security import (
     hash_session_token,
     verify_password,
 )
-from utils import revoke_user_sessions, transition_user_status
+from utils import find_user_for_update, revoke_user_sessions, transition_user_status
 
 router = APIRouter(prefix="/auth", tags=["Authentication"])
 
@@ -184,12 +184,43 @@ def login_user(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Invalid email or password."
         )
-    if not verify_password(credentials.password, user.hashed_password):
+    
+    # Preserve the password hash that we are about to verify.
+    # Refreshing the ORM object later may overwrite user.hashed_password.
+    original_hashed_password = user.hashed_password
+
+    # Verify the password before acquiring the row lock because
+    # password verification is computationally expensive.
+    # This minimizes the time we hold the database lock.
+    if not verify_password(credentials.password, original_hashed_password):
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Invalid email or password."
         )
-    if user.status != UserStatus.ACTIVE:
+
+    # Acquire a pessimistic row lock and refresh the ORM object.
+    # Another transaction may have modified the user's account
+    # while we were verifying the password.
+    locked_user = find_user_for_update(user_id=user.id, session=session)
+    # At this point:
+        # - PostgreSQL has acquired a row lock.
+        # - SQLAlchemy has refreshed the user's attributes.
+        # - A concurrent suspension request must wait until our transaction ends 
+        # if it hasn't already acquired the lock.
+    # Remember that user and locked_user will refer to the same ORM object in this SQLAlchemy session.
+    
+    # Revalidate the credentials after acquiring the lock.
+    # Compare against the original values, not the original ORM
+    # object, because user and locked_user reference the same object.
+    if (
+        original_hashed_password != locked_user.hashed_password
+        or credentials.email != locked_user.email
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Invalid email or password."
+        )
+    if locked_user.status != UserStatus.ACTIVE:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Invalid email or password."
@@ -200,12 +231,17 @@ def login_user(
     csrf_token_hash = hash_session_token(csrf_token)
     expires_at = datetime.now(UTC) + timedelta(hours=24)
     session_db = SessionDB(
-        user_id = user.id,
+        user_id = locked_user.id,
         token_hash = token_hash,
         expires_at = expires_at,
         csrf_token_hash = csrf_token_hash
     )
     session.add(session_db)
+
+    # Persist the new session and release the user row lock.
+    # Do not release the lock before session creation is committed,
+    # otherwise suspension could revoke sessions before this new
+    # session is persisted.
     session.commit()
 
     response.set_cookie(
