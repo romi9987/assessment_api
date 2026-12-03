@@ -18,7 +18,7 @@ from security import (
     hash_session_token,
     verify_password,
 )
-from utils import transition_user_status
+from utils import revoke_user_sessions, transition_user_status
 
 router = APIRouter(prefix="/auth", tags=["Authentication"])
 
@@ -149,6 +149,27 @@ def reconsider_user(user_id: int,
     response.headers["HX-Trigger"] = "userStatusChanged"
     
     return {"message": f"User of id {user_id} has been returned to pending status."}
+
+@router.patch("/admin/users/{user_id}/suspend",
+              dependencies=[
+                  Depends(require_admin),
+                  Depends(verify_csrf_token)
+              ])
+def suspend_user(user_id: int,
+                 session: Annotated[Session, Depends(get_session)],
+                 response: Response):
+    transition_user_status(
+        user_id=user_id,
+        session=session,
+        expected_status=UserStatus.ACTIVE,
+        new_status=UserStatus.SUSPENDED
+    )
+    revoke_user_sessions(user_id=user_id, session=session)
+    session.commit()
+
+    response.headers["HX-Trigger"] = "userStatusChanged"
+        
+    return {"message": f"User of id {user_id} is suspended."}
 
 @router.post("/login")
 def login_user(
