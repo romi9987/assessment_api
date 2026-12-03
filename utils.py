@@ -5,19 +5,10 @@ from sqlalchemy.orm import Session
 from models import AssessmentDB, PatientDB, SessionDB, UserDB, UserStatus
 
 ALLOWED_STATUS_TRANSITIONS: dict[UserStatus, set[UserStatus]] = {
-    UserStatus.PENDING: {
-        UserStatus.ACTIVE,
-        UserStatus.REJECTED,
-    },
-    UserStatus.ACTIVE: {
-        UserStatus.SUSPENDED,
-    },
-    UserStatus.REJECTED: {
-        UserStatus.PENDING,
-    },
-    UserStatus.SUSPENDED: {
-        UserStatus.ACTIVE,
-    },
+    UserStatus.PENDING: {UserStatus.ACTIVE, UserStatus.REJECTED},
+    UserStatus.ACTIVE: {UserStatus.SUSPENDED},
+    UserStatus.REJECTED: {UserStatus.PENDING},
+    UserStatus.SUSPENDED: {UserStatus.ACTIVE},
 }
 
 def find_user_for_update(user_id: int, session: Session) -> UserDB:
