@@ -179,11 +179,6 @@ def get_users(session: Session, account_status: UserStatus | None = None) -> lis
     users = session.scalars(statement).all()
     return list(users)
 
-def revoke_user_sessions(user_id: int, session: Session) -> None:
-    """Revoke all existing sessions belonging to a user."""
-    statement = delete(SessionDB).where(SessionDB.user_id == user_id)
-    session.execute(statement)
-
 def find_patient(
         session: Session,
         patient_id: int,
