@@ -126,6 +126,11 @@ def find_user_for_update(user_id: int, session: Session) -> UserDB:
         )
     return user
 
+def revoke_user_sessions(user_id: int, session: Session) -> None:
+    """Revoke all existing sessions belonging to a user."""
+    statement = delete(SessionDB).where(SessionDB.user_id == user_id)
+    session.execute(statement)
+
 def transition_user_status(
         user_id: int, 
         session: Session,
