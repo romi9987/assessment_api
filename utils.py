@@ -1,8 +1,8 @@
 from fastapi import HTTPException, status
-from sqlalchemy import select
+from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
-from models import AssessmentDB, PatientDB, UserDB, UserStatus
+from models import AssessmentDB, PatientDB, SessionDB, UserDB, UserStatus
 
 ALLOWED_STATUS_TRANSITIONS: dict[UserStatus, set[UserStatus]] = {
     UserStatus.PENDING: {
@@ -63,6 +63,11 @@ def transition_user_status(
                 f"Allowed statuses: {allowed_statuses_str}."
             )
         )
+    if new_status == UserStatus.SUSPENDED and user.is_admin:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail=f"User of id {user_id} is admin. Administrator accounts cannot be suspended."
+        )
     user.status = new_status
     return user
 
@@ -77,6 +82,11 @@ def get_users(session: Session, account_status: UserStatus | None = None) -> lis
     statement = statement.order_by(UserDB.id)
     users = session.scalars(statement).all()
     return list(users)
+
+def revoke_user_sessions(user_id: int, session: Session) -> None:
+    """Revoke all existing sessions belonging to a user."""
+    statement = delete(SessionDB).where(SessionDB.user_id == user_id)
+    session.execute(statement)
 
 def find_patient(
         session: Session,
